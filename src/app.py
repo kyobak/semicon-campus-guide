@@ -20,12 +20,15 @@ import os
 import re
 import time
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 import boto3
 
 BUCKET = os.environ.get("DATA_BUCKET", "")
 MODEL_ID = os.environ.get("MODEL_ID", "apac.amazon.nova-lite-v1:0")
 TOP_K = int(os.environ.get("TOP_K", "3"))
+MIN_SCORE = float(os.environ.get("MIN_SCORE", "4.0"))  # 이 점수 미만이면 관련 문서로 보지 않음
+KST = timezone(timedelta(hours=9))
 SETS = ("academics", "activities")
 
 s3 = boto3.client("s3")
@@ -102,9 +105,10 @@ def retrieve(query, k=TOP_K, k1=1.5, b=0.75):
     if not scored:
         return []
     top = scored[0][0]
-    # 1등 점수의 30% 미만인 문서는 관련성이 낮다고 보고 버린다.
+    # 절대 기준(MIN_SCORE) 미만이거나 1등 점수의 30% 미만인 문서는 관련성이 낮다고 보고 버린다.
+    # (디버깅 #2: '일정' 같은 흔한 단어 하나만 겹친 문서가 근거로 붙던 문제)
     return [{"score": round(s, 3), "set": d["set"], **d["item"]}
-            for s, d in scored[:k] if s >= top * 0.3]
+            for s, d in scored[:k] if s >= max(MIN_SCORE, top * 0.3)]
 
 
 # ---------------------------------------------------------------- 답변 생성
@@ -113,7 +117,11 @@ SYSTEM_PROMPT = (
     "반드시 아래 [참고 문서]에 있는 내용만 근거로 한국어로 답한다. "
     "문장 끝에 근거 문서 번호를 [1], [2]처럼 붙인다. "
     "문서에 없는 내용은 추측하지 말고 '제공된 자료에서는 확인할 수 없습니다'라고 말한 뒤 "
-    "학교 포털이나 주최 측 공지를 확인하라고 안내한다. 답변은 3~6문장으로 간결하게 쓴다."
+    "학교 포털이나 주최 측 공지를 확인하라고 안내한다. 답변은 3~6문장으로 간결하게 쓴다. "
+    "[오늘 날짜]와 문서의 일정을 비교해 이미 끝난 모집·교육은 '종료됨(2026년 기준)'이라고 밝히고 "
+    "다음 기수는 공식 공지를 확인하라고 안내한다. "
+    "질문에 시기 조건(예: 겨울방학, 여름방학)이 있으면 문서의 실제 일정이 그 시기에 해당하는지 먼저 확인하고, "
+    "해당하지 않으면 그렇다고 분명히 말한다. 겨울방학은 12월 말~2월, 여름방학은 6월 말~8월로 본다."
 )
 
 
@@ -122,7 +130,8 @@ def build_prompt(question, docs):
         f"[{i}] {d['title']} — {doc_text(d)} (출처: {d.get('source', '')})"
         for i, d in enumerate(docs, 1)
     )
-    return f"[참고 문서]\n{ctx}\n\n[질문]\n{question}"
+    today = datetime.now(KST).strftime("%Y-%m-%d")
+    return f"[오늘 날짜] {today}\n\n[참고 문서]\n{ctx}\n\n[질문]\n{question}"
 
 
 def generate(question, docs):

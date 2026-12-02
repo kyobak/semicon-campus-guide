@@ -15,7 +15,7 @@ BASE_MODEL="${MODEL_ID#*.}"                            # amazon.nova-lite-v1:0
 cd "$(dirname "$0")/.."
 
 echo "== 1. S3 버킷 (지식 베이스 저장소): $BUCKET"
-if ! aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+if ! aws s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
   aws s3api create-bucket --bucket "$BUCKET" --region "$REGION" \
     --create-bucket-configuration LocationConstraint="$REGION" >/dev/null
 fi
