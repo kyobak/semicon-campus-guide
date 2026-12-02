@@ -10,6 +10,7 @@ ROLE="SemiconGuide-LambdaRole"
 aws lambda delete-function-url-config --function-name "$APP" --region "$REGION"
 aws lambda delete-function --function-name "$APP" --region "$REGION"
 aws iam delete-role-policy --role-name "$ROLE" --policy-name ReadKnowledgeBase
+aws iam delete-role-policy --role-name "$ROLE" --policy-name InvokeBedrockModel
 aws iam detach-role-policy --role-name "$ROLE" --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 aws iam delete-role --role-name "$ROLE"
 aws s3 rm "s3://$BUCKET" --recursive
